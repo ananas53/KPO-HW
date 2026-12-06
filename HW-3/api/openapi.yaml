@@ -1,0 +1,258 @@
+openapi: 3.0.3
+info:
+  title: ВышBuild
+  version: 1.0.0
+  description: |
+    Синхронная эвристическая проверка ZIP-проектов Go.
+    Клиент обращается к Gateway. Реальная компиляция не выполняется.
+    Внешний порт по умолчанию 8080. Идентификатор артефакта равен идентификатору сдачи.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Сдачи
+  - name: Отчёты
+paths:
+  /health:
+    get:
+      summary: Проверить доступность Gateway
+      responses:
+        '200':
+          description: Gateway работает; состояние зависимостей проверяется при вызове сценария.
+  /submissions:
+    post:
+      tags: [Сдачи]
+      summary: Загрузить ZIP, сохранить сдачу и дождаться проверки
+      description: |
+        Каждый POST создаёт новую сдачу. Непройденная эвристика возвращает 201 и success=false.
+        При сбое Analyze ответ содержит submission_id; файл уже сохранён.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [student, assignment_id, file]
+              properties:
+                student:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  example: Анна Орлова
+                assignment_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  example: HW-3
+                file:
+                  type: string
+                  format: binary
+                  description: ZIP до 10 МиБ; пустой или повреждённый файл даст отрицательный отчёт.
+      responses:
+        '201':
+          description: Сдача сохранена, анализ завершён.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/Submission'
+                  report:
+                    $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '504':
+          $ref: '#/components/responses/Error'
+  /reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SubmissionID'
+    get:
+      tags: [Отчёты]
+      summary: Получить отчёт по идентификатору сдачи
+      responses:
+        '200':
+          description: Отчёт.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '504':
+          $ref: '#/components/responses/Error'
+  /assignments/{assignment_id}/reports:
+    get:
+      tags: [Отчёты]
+      summary: Получить сводку и результаты всех сдач задания
+      parameters:
+        - name: assignment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 80
+          example: HW-3
+      responses:
+        '200':
+          description: Pending означает, что отчёта ещё нет. При недоступности Analyze возвращается 503/504.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assignment_id:
+                    type: string
+                  total:
+                    type: integer
+                  passed:
+                    type: integer
+                  failed:
+                    type: integer
+                  pending:
+                    type: integer
+                  submissions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        submission:
+                          $ref: '#/components/schemas/Submission'
+                        report:
+                          allOf:
+                            - $ref: '#/components/schemas/Report'
+                          nullable: true
+        '400':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '504':
+          $ref: '#/components/responses/Error'
+  /:
+    get:
+      summary: HTML-сводка для преподавателя
+      parameters:
+        - in: query
+          name: assignment
+          schema:
+            type: string
+          example: HW-3
+      responses:
+        '200':
+          description: HTML-страница выбора задания или таблица сдач.
+          content:
+            text/html:
+              schema:
+                type: string
+  /ui/reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SubmissionID'
+    get:
+      summary: HTML-карточка отчёта
+      responses:
+        '200':
+          description: Читаемые результаты отдельных проверок.
+          content:
+            text/html:
+              schema:
+                type: string
+  /openapi.yaml:
+    get:
+      summary: Скачать эту спецификацию
+      responses:
+        '200':
+          description: OpenAPI 3.0.
+          content:
+            application/yaml:
+              schema:
+                type: string
+components:
+  parameters:
+    SubmissionID:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор сдачи из ответа POST /submissions.
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{32}$'
+  responses:
+    Error:
+      description: |
+        JSON-ошибка. 400 — неверный запрос, 404 — нет объекта, 413 — превышен размер,
+        500 — внутренняя ошибка, 502 — некорректный ответ сервиса,
+        503 — сервис недоступен, 504 — истёк таймаут.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  submission_id:
+                    type: string
+                    description: Идентификатор сохранённой сдачи, если вызов Analyze завершился ошибкой.
+  schemas:
+    Submission:
+      type: object
+      required: [id, student, assignment_id, filename, created_at]
+      properties:
+        id:
+          type: string
+        student:
+          type: string
+        assignment_id:
+          type: string
+        filename:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Report:
+      type: object
+      required: [submission_id, artifact_id, assignment_id, status, success, checks, created_at]
+      properties:
+        submission_id:
+          type: string
+        artifact_id:
+          type: string
+        assignment_id:
+          type: string
+        status:
+          type: string
+          enum: [passed, failed]
+        success:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        checks:
+          type: array
+          items:
+            type: object
+            required: [name, passed, details]
+            properties:
+              name:
+                type: string
+              passed:
+                type: boolean
+              details:
+                type: string
