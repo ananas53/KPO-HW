@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ВышBuild — отчёты</title>
+<style>
+body {
+    max-width: 960px;
+    margin: 40px auto;
+    padding: 0 20px;
+    font: 16px/1.6 system-ui, sans-serif;
+    color: #172c40;
+    background: #f6f8fa;
+}
+h1, h2 { line-height: 1.2; }
+a { color: #175da8; }
+form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 24px 0;
+}
+input, button {
+    font: inherit;
+    padding: 8px 12px;
+    border: 1px solid #aebccd;
+    border-radius: 6px;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+}
+th, td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid #dbe2e9;
+}
+.passed { color: #176e38; }
+.failed { color: #b32b2b; }
+.pending { color: #825300; }
+.error {
+    border-left: 4px solid #b32b2b;
+    padding: 16px;
+    background: white;
+}
+code { overflow-wrap: anywhere; }
+small { color: #506476; }
+</style>
+<h1>ВышBuild</h1>
+<p>Эвристическая проверка структуры проекта. Результат не гарантирует успешную компиляцию.</p>
+<nav><a href="/">Сводка</a> · <a href="/openapi.yaml">OpenAPI</a></nav>
+{{if .Error}}
+<p class="error">{{.Error}}</p>
+{{end}}
+{{if .Report}}
+<h2>Отчёт <code>{{.Report.SubmissionID}}</code></h2>
+<p class="{{.Report.Status}}">{{if .Report.Success}}Проверка пройдена{{else}}Проверка не пройдена{{end}}</p>
+<table><tr><th>Проверка</th><th>Результат</th><th>Условие</th></tr>
+{{range .Report.Checks}}<tr><td>{{.Name}}</td><td>{{if .Passed}}Пройдена{{else}}Не пройдена{{end}}</td><td>{{.Details}}</td></tr>{{end}}
+</table>
+{{else}}
+<form method="get" action="/">
+<label>Задание <input name="assignment" placeholder="HW-3" value="{{.Assignment}}" required maxlength="80"></label>
+<button>Показать отчёты</button>
+</form>
+{{if .Summary}}
+<p>Всего {{.Summary.Total}} · Пройдена {{.Summary.Passed}} · Не пройдена {{.Summary.Failed}} · Ожидают проверки {{.Summary.Pending}}</p>
+<table><tr><th>Студент</th><th>Время UTC</th><th>Результат</th><th>Файл</th></tr>
+{{range .Summary.Submissions}}<tr><td>{{.Submission.Student}}</td><td><small>{{.Submission.CreatedAt.Format "2006-01-02 15:04:05"}}</small></td>
+<td>{{if .Report}}<a class="{{.Report.Status}}" href="/ui/reports/{{.Submission.ID}}">{{if .Report.Success}}Пройдена{{else}}Не пройдена{{end}}</a>{{else}}<span class="pending">Отчёт ещё не создан</span>{{end}}</td>
+<td>{{.Submission.Filename}}</td></tr>
+{{else}}<tr><td colspan="4">Сдач по этому заданию пока нет.</td></tr>{{end}}</table>
+{{end}}{{end}}
+</html>
